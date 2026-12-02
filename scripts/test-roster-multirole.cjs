@@ -33,17 +33,17 @@ const { LiveAssignments } = require('../components/screens/requests/LiveAssignme
 const { AvailabilityScreen } = require('../components/screens/availability/AvailabilityScreen.tsx');
 const { RoleSelector } = require('../components/shell/RoleSelector.tsx');
 const { OnboardingEntry, deliverableOptionLabel } = require('../components/entry/OnboardingEntry.tsx');
-const { onboardingDateIssue } = require('../lib/onboarding-validation.ts');
+const { onboardingDateIssue, onboardingEntryIssue, onboardingHours } = require('../lib/onboarding-validation.ts');
 const { AccountAccess } = require('../components/screens/administration/AccountAccess.tsx');
 
-test('first-login entry explains contracted hours without invented skills or a percentage field', () => {
+test('first-login skills entry shows skill guidance without invented skills or a percentage field', () => {
   const html = render(OnboardingEntry, { initial: { status: 'DRAFT', revision: 1, full_name: 'Real Employee', daily_hours: 8, weekly_hours: 40,
     skills: [{ interest_id: 'S1', interest_name: 'Communication' }], deliverables: [
       { deliverable_id: 'D1', deliverable_name: 'Content Communication Review', project_name: 'New Service Launch' },
       { deliverable_id: 'D2', deliverable_name: 'Content Communication Review', project_name: 'Enablement' },
     ] }, sessionKey: 'safe-page-fingerprint' });
   assert.match(html, /FIRST-LOGIN SETUP|FIRST.LOGIN SETUP/);
-  assert.match(html, /8 hours\/day/); assert.match(html, /40 hours\/week/);
+  assert.doesNotMatch(html, /We calculate allocation from dated hours/);
   assert.match(html, /Search skills by name/); assert.match(html, /Search deliverables by name/);
   assert.match(html, /small preference signal/); assert.match(html, /does not change your proficiency/);
   assert.doesNotMatch(html, /<select[^>]*>.*Content Communication Review/s);
@@ -89,16 +89,16 @@ test('first-login setup distinguishes the confirmation period from individual pl
 test('first-login current-work wording keeps the existing external-work contract', () => {
   const source = fs.readFileSync(path.join(root, 'components/entry/OnboardingEntry.tsx'), 'utf8');
   assert.match(source, /value: 'EXTERNAL', label: 'Current work'/);
-  assert.match(source, /Choose Current work for these responsibilities and Leave for planned time off/);
-  assert.match(source, /Do not add work already assigned to you in this application/);
+  assert.match(source, /Current work:<\/strong> Add commitments/);
+  assert.match(source, /Leave:<\/strong> Add any planned time off/);
   assert.doesNotMatch(source, /value: 'POD'|Existing POD work|Your existing POD role/);
-  assert.match(source, /Work or leave name<input value=\{w.title\}/);
-  assert.match(source, /Total hours across these dates<input type="number" min="0.01" step="0.01" value=\{w.total_hours\}/);
-  assert.match(source, /20 hours per week for four weeks means 80 total hours/);
-  assert.match(source, /Use separate entries when your workload varies/);
+  assert.match(source, /Work or leave name \{requiredMark\}/);
+  assert.match(source, /Total hours across these dates \{requiredMark\}/);
+  assert.match(source, /required type="number" min="0.01" step="0.01" value=\{onboardingHours\(w\)\}/);
+  assert.match(source, /We suggest 8 hours per weekday/);
   assert.match(source, /WORK_TYPE_OPTIONS.find\(option => option.value === w.kind\)\?\.label/);
   assert.match(source, /I’m ready to save my profile\./);
-  assert.match(source, /work: work.map\(w => \(\{ \.\.\.w, total_hours: Number\(w.total_hours\) \}\)\)/);
+  assert.match(source, /total_hours: Number\(onboardingHours\(w\)\)/);
 });
 
 test('onboarding date errors identify the entry, both ranges, and the correction', () => {
@@ -129,10 +129,40 @@ test('onboarding date limits match server complete-week boundaries and work-entr
   assert.match(onboardingDateIssue('2026-10-12', '2027-01-10', [{ starts_on: '2026-10-12', ends_on: '2027-01-04' }]).message, /Split this work or leave/);
 });
 
-test('onboarding uses date validation for Continue and final save and focuses the visible error', () => {
+test('weekday suggestions recalculate until overridden and use inclusive UTC dates', () => {
+  const entry = { starts_on: '2026-12-07', ends_on: '2027-02-11', hoursOverride: null };
+  assert.equal(onboardingHours(entry), '392');
+  for (const [start, end, hours] of [
+    ['2026-12-07', '2026-12-11', '40'], ['2026-12-11', '2026-12-14', '16'],
+    ['2026-12-12', '2026-12-13', '0'], ['2026-12-14', '2026-12-14', '8'],
+    ['2026-12-14', '2026-12-11', ''], ['', '2026-12-11', ''],
+  ]) assert.equal(onboardingHours({ ...entry, starts_on: start, ends_on: end }), hours);
+  for (const hoursOverride of ['5', '0', ''])
+    assert.equal(onboardingHours({ ...entry, ends_on: '2026-12-10', hoursOverride }), hoursOverride);
+});
+
+test('work and leave require positive hours per entry; no entries are required', () => {
+  assert.equal(onboardingEntryIssue([]), null);
+  for (const kind of ['EXTERNAL', 'LEAVE']) {
+    const good = { kind, title: 'Sales review', starts_on: '2026-12-07', ends_on: '2026-12-11', hoursOverride: null };
+    assert.equal(onboardingEntryIssue([good]), null);
+    assert.equal(onboardingEntryIssue([{ ...good, hoursOverride: '5.25' }]), null);
+    for (const hoursOverride of ['', '0', '-1', 'NaN', '0.001']) {
+      const issue = onboardingEntryIssue([good, { ...good, hoursOverride }]);
+      assert.equal(issue.field, 'hours'); assert.equal(issue.entryIndex, 1); assert.match(issue.message, /Sales review/);
+    }
+    assert.match(onboardingEntryIssue([{ ...good, starts_on: '2026-12-12', ends_on: '2026-12-13' }]).message, /weekday/);
+  }
+});
+
+test('onboarding validates on Continue, direct Review and final save, and focuses invalid fields', () => {
   const source = fs.readFileSync(path.join(root, 'components/entry/OnboardingEntry.tsx'), 'utf8');
-  assert.match(source, /if \(dateIssue\).*setError\(dateIssue.message\); setStep\(1\); return;/);
-  assert.match(source, /step === 1 && dateIssue/);
+  assert.match(source, /if \(dateIssue\).*setError\(dateIssue.message\); setStep\(1\); return false;/);
+  assert.match(source, /goTo\(step \+ 1\)/);
+  assert.match(source, /goTo\(i\)/);
+  assert.match(source, /next === 2 && !validateWork\(\)/);
+  assert.match(source, /if \(!validateWork\(\)\) return;/);
+  assert.match(source, /work-\$\{issue.entryIndex\}-\$\{issue.field\}.*focus\(/);
   assert.match(source, /role="alert" tabIndex=\{-1\} ref=\{errorRef\}/);
   assert.match(source, /aria-describedby=.*setup-error/);
 });

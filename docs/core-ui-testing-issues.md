@@ -19,6 +19,20 @@ Live UI testing of the VM application identified the following issues. The teste
 | UI-005 | Low | Recommendation prose displays a skill ID instead of its name | REQ-1063 shows SK-003 in explanations while capability chips correctly show Comms Review | Open |
 | UI-006 | Low | Lead AI Fitment navigation opens Requests under a mismatched breadcrumb | Observed as Christine, POD Lead; no approval controls exposed | Open |
 | UI-007 | Medium | Infeasible rerun retains an actionable stale recommendation | REQ-1075 after competing REQ-1074 approval; persists after Refresh; earlier stale approval was blocked | Open |
+| UI-008 | Medium | First-login setup allows a zero-hour work entry through to review | December 2, 2026 screenshot: review shows 0 hours and a generic API contract error | Fixed locally; VM retest pending |
+| UI-009 | Medium | Suggest editable total hours from work or leave dates | Both dates filled but total hours blank in first-login setup | Implemented locally; VM retest pending |
+
+## UI-009 Prefill editable hours from weekdays
+
+In **Current work & leave**, once both dates are valid, prefill **Total hours across these dates** with 8 hours for each Monday–Friday in the range, counting both endpoints and skipping Saturdays and Sundays. The total is a suggestion: users can enter fewer hours for part-time commitments or partial-day leave. Recalculate when dates change while the field is still using the default; do not silently overwrite a manual edit. Review and save the edited total. UI-008 covers validation before review.
+
+**Acceptance example:** December 7, 2026 through February 11, 2027 includes 49 weekdays, so the suggested total is 392 hours. For December 7–11 alone, suggest 40 hours; if the user changes it to 5, the review must show 5.
+
+## UI-008 Validate work and leave hours before review
+
+**Observed:** On December 2, 2026, first-login setup reached **Review & confirm** with “Sales content review” showing 0 total hours and a separate valid 8-hour leave entry. The page showed “The request does not match the API contract.” It did not identify which entry to correct. The screenshot does not distinguish an empty field from an explicitly entered zero.
+
+**Expected:** If a work or leave entry has blank or zero total hours, keep the user on **Current work & leave** when they click **Continue** or the **Review & confirm** step tab. Focus the first invalid hours field and show an inline message such as “Enter total hours greater than 0 for Sales content review.” Preserve the other entries. After correction, allow review without automatically saving. A user with no work or leave entries should still be able to continue.
 
 ## UI-007 Infeasible rerun retains an actionable stale recommendation
 

@@ -34,6 +34,10 @@
 .roster-interest-choice strong { font-size:14px; line-height:1.35; }
 .roster-interest-choice small { color:#706c64; font-size:12px; line-height:1.45; }
 .roster-help { margin:4px 0 14px; color:#706c64; font-size:13px; line-height:1.45; }
+.roster-work-guide { margin:0 0 12px; padding-inline-start:1.3em; list-style:disc; }
+.roster-work-guide li + li { margin-top:4px; }
+.roster-required { color:#a32b22; }
+.roster-panel input[aria-invalid=true] { border-color:#a32b22; }
 .roster-entry button,.roster-management button { min-height:40px; border:1px solid #d6cfc5; border-radius:8px; padding:8px 14px; background:white; color:inherit; cursor:pointer; font:inherit; font-size:14px; }
 .roster-entry button[aria-current=step] { background:#e8f2f1; border-color:#2b706f; color:#225d5c; }.roster-entry .roster-primary { background:#c54330; color:white; border-color:#c54330; }
 .roster-entry button:disabled,.roster-management button:disabled { opacity:.55; cursor:not-allowed; }.roster-entry :focus-visible,.roster-management :focus-visible { outline:3px solid #347e8a; outline-offset:2px; }

@@ -7,6 +7,45 @@ function day(value: string): Date | null {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? parsed : null;
 }
 
+/** Both endpoints are included. Null means the date range is incomplete or reversed. */
+export function onboardingWeekdays(start: string, end: string): number | null {
+  const first = day(start), last = day(end);
+  if (!first || !last || end < start) return null;
+  const days = (last.getTime() - first.getTime()) / 86400000 + 1;
+  let weekdays = Math.floor(days / 7) * 5;
+  for (let i = 0; i < days % 7; i++) {
+    const dow = (first.getUTCDay() + i) % 7;
+    if (dow !== 0 && dow !== 6) weekdays++;
+  }
+  return weekdays;
+}
+
+type HoursDraft = DatedWork & { hoursOverride: string | null };
+
+export function onboardingHours(entry: HoursDraft): string {
+  if (entry.hoursOverride !== null) return entry.hoursOverride;
+  const weekdays = onboardingWeekdays(entry.starts_on, entry.ends_on);
+  return weekdays === null ? '' : String(weekdays * 8);
+}
+
+export function onboardingEntryIssue(work: (HoursDraft & { title: string; kind: string })[]) {
+  for (const [entryIndex, entry] of work.entries()) {
+    const name = entry.title.trim();
+    if (!name) return { entryIndex, field: 'title', message: `Enter a name for entry ${entryIndex + 1}.` };
+    const weekdays = onboardingWeekdays(entry.starts_on, entry.ends_on);
+    if (weekdays === 0) return { entryIndex, field: 'start', message: `Include at least one weekday for “${name}”.` };
+    const raw = onboardingHours(entry), hours = Number(raw);
+    if (!raw.trim() || !Number.isFinite(hours) || hours <= 0)
+      return { entryIndex, field: 'hours', message: `Enter total hours greater than 0 for “${name}”.` };
+    if (Number(hours.toFixed(2)) !== hours)
+      return { entryIndex, field: 'hours', message: `Use at most two decimal places for “${name}”.` };
+    const dailyLimit = entry.kind === 'LEAVE' ? 8 : 24;
+    if (weekdays !== null && hours > weekdays * dailyLimit)
+      return { entryIndex, field: 'hours', message: `Enter no more than ${weekdays * dailyLimit} hours for “${name}” (${dailyLimit} hours per weekday).` };
+  }
+  return null;
+}
+
 /** Match the server's date limits without submitting an invalid setup. */
 export function onboardingDateIssue(start: string, end: string, work: DatedWork[]): OnboardingDateIssue | null {
   const first = day(start), last = day(end);
